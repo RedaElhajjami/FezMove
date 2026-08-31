@@ -38,6 +38,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Trace de presence (utilisateurs actifs)
+    await prisma.user.update({ where: { id: user.id }, data: { lastSeen: new Date() } })
+
     // Generate JWT token
     const token = jwt.sign(
       {

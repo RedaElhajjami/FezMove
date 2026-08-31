@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthUser } from "@/app/api/_lib/auth";
 import { prisma } from "@/app/lib/db";
+import { isOnline } from "@/app/lib/presence";
 
 export async function GET(request: NextRequest) {
   const authUser = getAuthUser(request);
@@ -20,11 +21,13 @@ export async function GET(request: NextRequest) {
       email: true,
       role: true,
       createdAt: true,
-      chauffeur: {
-        select: { id: true },
-      },
+      lastSeen: true,
+      chauffeur: { select: { id: true } },
+      _count: { select: { notifications: true, itineraires: true } },
     },
   });
 
-  return NextResponse.json(users);
+  const withPresence = users.map((u) => ({ ...u, enLigne: isOnline(u.lastSeen) }));
+
+  return NextResponse.json(withPresence);
 }

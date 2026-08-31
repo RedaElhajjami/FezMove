@@ -7,7 +7,9 @@ import { findJourneys } from "@/app/lib/itinerary";
  *   ?from=<arretId>&to=<arretId>         (recommande)
  *   ?depart=<nom>&destination=<nom>      (recherche par nom, compat.)
  *
- * Renvoie une liste d'itineraires (trajets directs et avec 1 correspondance).
+ * Renvoie une liste d'itineraires : trajets bus (lignes parcourues dans les deux
+ * sens, correspondances multiples) eventuellement completes par de courts
+ * segments de marche entre arrets proches. Voir app/lib/itinerary.ts.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);

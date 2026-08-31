@@ -90,16 +90,27 @@ Apres `npm run seed` (mot de passe commun : `password123`) :
 
 ## Calcul d'itineraire
 
-`app/lib/itinerary.ts` planifie un trajet entre deux arrets :
+`app/lib/itinerary.ts` construit un graphe d'arrets et applique **Dijkstra** :
 
-- **trajets directs** (un seul bus) ;
-- **trajets avec 1 correspondance** (changement de ligne a un arret commun).
+- chaque ligne est parcourable **dans les deux sens** ;
+- **correspondances multiples** a un arret partage (battement de 5 min par changement) ;
+- **segments de marche** entre deux arrets proches (≤ 700 m, haversine dans
+  `app/lib/geo.ts`) quand aucun bus ne relie directement.
 
-Les resultats sont tries par nombre de correspondances, puis nombre d'arrets, puis
-duree estimee. Endpoint : `GET /api/user/search?from=<arretId>&to=<arretId>`.
+L'algorithme renvoie le meilleur trajet puis quelques alternatives distinctes
+(re-executions en penalisant les lignes deja proposees). Chaque `leg` porte un
+`mode` (`"BUS"` ou `"WALK"`). La carte trace un segment colore par ligne + un
+pointille gris pour la marche (`MapView` prop `routeLegs`).
+Endpoint : `GET /api/user/search?from=<arretId>&to=<arretId>`.
 
 ## Dashboard admin
 
+- **Utilisateurs** (`/dashboard/users`) : liste des comptes (recherche, filtre par
+  role), infos par compte (email, date d'inscription, activite, nb notifications /
+  itineraires) et statistiques (total, par role, **en ligne**). « En ligne » =
+  `User.lastSeen` mis a jour toutes les 60 s via le sondage de `NotificationBell`
+  (`app/lib/presence.ts`, fenetre 5 min). La page `/dashboard` affiche aussi une
+  carte « Utilisateurs » avec le nombre en ligne.
 - **Horaires** (`/dashboard/schedules`) : deux vues.
   - *Grille* — filtre par ligne + par jours de circulation, tableau arrets x departs
     (heures de passage alignees comme un horaire de bus reel).
@@ -142,8 +153,11 @@ notifications push, deconnexion.
 
 ## Limites connues
 
-- Le calcul d'itineraire est limite a **1 correspondance** (pas de graphe Dijkstra
-  general, suffisant pour un reseau urbain de quelques lignes).
+- Le calcul d'itineraire **ignore les horaires reels** (`Horaire`) : il optimise un
+  temps estime (3 min/inter-arret, 5 min/correspondance) sans tenir compte de
+  l'heure de la journee ni de la frequence des lignes.
+- « Utilisateurs en ligne » = activite dans les 5 dernieres minutes (heartbeat 60 s),
+  pas une presence WebSocket temps reel.
 - Pas de module de **prediction ML des retards** (Scikit-learn) — le modele `Retard`
   existe en base et alimente le dashboard, l'entrainement d'un modele reste une
   perspective.
@@ -166,9 +180,10 @@ app/
   dashboard/reports/   rapport d'activite imprimable (+ export CSV)
   dashboard/schedules/ grille horaire par ligne + gestion
   dashboard/settings/  parametres app (simulation, seuil retard)
+  dashboard/users/     liste des comptes + statistiques + "en ligne"
   {user,chauffeur,dashboard}/settings/   parametres du compte
   components/     composants partages (carte, sidebar, navbar, cloche + vue notifications...)
-  lib/            db.ts, simulate.ts, itinerary.ts, push.ts
+  lib/            db.ts, simulate.ts, itinerary.ts, geo.ts, push.ts, presence.ts, settings.ts
 prisma/
   schema.prisma   modele de donnees
   migrations/     historique des migrations

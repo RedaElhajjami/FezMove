@@ -47,6 +47,12 @@ type RouteStop = {
   ordre?: number
 }
 
+type RouteLeg = {
+  stops: { latitude: number; longitude: number }[]
+  color: string
+  mode: 'BUS' | 'WALK'
+}
+
 interface MapViewProps {
   longitude?: number
   latitude?: number
@@ -54,6 +60,12 @@ interface MapViewProps {
   style?: string
   routeStops?: RouteStop[]
   routeColor?: string
+  /** Trace multi-segments : une portion coloree par leg (bus) + pointilles pour la marche. */
+  routeLegs?: RouteLeg[]
+  /** N'afficher que les arrets (et bus) de cette ligne. */
+  onlyLigneId?: number
+  /** N'afficher que ce bus (prioritaire sur onlyLigneId pour les bus). */
+  onlyBusId?: number
 }
 
 const STATUS_COLOR: Record<StatutBus, string> = {
@@ -79,6 +91,9 @@ const MapView: React.FC<MapViewProps> = ({
   style = 'https://tiles.openfreemap.org/styles/liberty',
   routeStops = [],
   routeColor = '#FB923C',
+  routeLegs,
+  onlyLigneId,
+  onlyBusId,
 }) => {
   const mapRef = useRef<MapRef | null>(null)
   const [arrets, setArrets] = useState<ArretWithLignes[]>([])
@@ -88,6 +103,7 @@ const MapView: React.FC<MapViewProps> = ({
   const [selectedArret, setSelectedArret] = useState<ArretWithLignes | null>(null)
   const [selectedBus, setSelectedBus] = useState<BusWithLigne | null>(null)
   const [routeGeometry, setRouteGeometry] = useState<LineString | null>(null)
+  const [legGeometries, setLegGeometries] = useState<{ geometry: LineString; color: string; mode: 'BUS' | 'WALK' }[]>([])
   const [loadingRoute, setLoadingRoute] = useState(false)
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null)
 
@@ -175,10 +191,16 @@ const MapView: React.FC<MapViewProps> = ({
     }
   }, [])
   useEffect(() => {
+    // Le trace mono-ligne est ignore quand on fournit des legs multi-segments
+    if (routeLegs && routeLegs.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRouteGeometry(null)
+      return
+    }
+
     const validStops = routeStops.filter((stop) => Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude))
 
     if (validStops.length < 2) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setRouteGeometry(null)
       setLoadingRoute(false)
       return
@@ -226,7 +248,56 @@ const MapView: React.FC<MapViewProps> = ({
     loadOsrmRoute()
 
     return () => controller.abort()
-  }, [routeStops])
+  }, [routeStops, routeLegs])
+
+  // Trace multi-segments : une geometrie OSRM (bus) ou une droite (marche) par leg
+  useEffect(() => {
+    if (!routeLegs || routeLegs.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLegGeometries([])
+      return
+    }
+
+    const controller = new AbortController()
+
+    const straight = (leg: RouteLeg): LineString => ({
+      type: 'LineString',
+      coordinates: leg.stops.map((s) => [s.longitude, s.latitude]),
+    })
+
+    async function loadLegs() {
+      const legs = routeLegs ?? []
+      const results = await Promise.all(
+        legs.map(async (leg) => {
+          const pts = leg.stops.filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
+          const fallback = straight({ ...leg, stops: pts })
+          if (leg.mode === 'WALK' || pts.length < 2) {
+            return { geometry: fallback, color: leg.color, mode: leg.mode }
+          }
+          try {
+            const coords = pts.map((s) => `${s.longitude},${s.latitude}`).join(';')
+            const res = await fetch(
+              `${OSRM_BASE_URL}/${coords}?overview=full&geometries=geojson&steps=false`,
+              { signal: controller.signal }
+            )
+            const data = await res.json()
+            const geom = data?.routes?.[0]?.geometry
+            return {
+              geometry: geom?.type === 'LineString' && Array.isArray(geom.coordinates) ? (geom as LineString) : fallback,
+              color: leg.color,
+              mode: leg.mode,
+            }
+          } catch {
+            return { geometry: fallback, color: leg.color, mode: leg.mode }
+          }
+        })
+      )
+      if (!controller.signal.aborted) setLegGeometries(results)
+    }
+
+    loadLegs()
+    return () => controller.abort()
+  }, [routeLegs])
 
   useEffect(() => {
     const validStops = routeStops.filter((stop) => Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude))
@@ -260,6 +331,32 @@ const MapView: React.FC<MapViewProps> = ({
 
   const isLoading = loadingArrets || loadingBuses
   const routeStopIds = new Set(routeStops.map((stop) => stop.id))
+
+  // Filtrage optionnel : n'afficher que la ligne / le bus demande
+  const visibleArrets = useMemo(() => {
+    if (!onlyLigneId) return arrets
+    return arrets.filter((a) => a.lignes?.some((la) => la.ligneId === onlyLigneId))
+  }, [arrets, onlyLigneId])
+
+  const visibleBuses = useMemo(() => {
+    if (onlyBusId) return buses.filter((b) => b.id === onlyBusId)
+    if (onlyLigneId) return buses.filter((b) => b.ligne?.id === onlyLigneId)
+    return buses
+  }, [buses, onlyBusId, onlyLigneId])
+
+  // En mode "une seule ligne", cadrer la carte sur tous les arrets de la ligne
+  useEffect(() => {
+    if (!onlyLigneId || !mapRef.current || visibleArrets.length < 2) return
+    const lngs = visibleArrets.map((a) => a.longitude)
+    const lats = visibleArrets.map((a) => a.latitude)
+    mapRef.current.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: 60, duration: 700, maxZoom: 14 }
+    )
+  }, [onlyLigneId, visibleArrets])
   const routeGeoJson = useMemo<FeatureCollection<LineString> | null>(() => {
     if (!routeGeometry) {
       return null
@@ -293,11 +390,11 @@ const MapView: React.FC<MapViewProps> = ({
         <div className="absolute top-3 left-3 z-10 flex md:gap-2">
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700">
             <MapPin size={13} className="text-blue-500" />
-            {arrets.length} arrets
+            {visibleArrets.length} arrets
           </div>
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700">
             <Bus size={13} className="text-green-500" />
-            {buses.length} bus
+            {visibleBuses.length} bus
           </div>
           <button
             onClick={() => { fetchArrets(); fetchBuses() }}
@@ -357,6 +454,39 @@ const MapView: React.FC<MapViewProps> = ({
             />
           </Source>
         )}
+
+        {/* Trace multi-segments (itineraire bus + marche) */}
+        {legGeometries.map((leg, i) => (
+          <Source
+            key={`leg-${i}`}
+            id={`leg-${i}`}
+            type="geojson"
+            data={
+              {
+                type: 'FeatureCollection',
+                features: [{ type: 'Feature', properties: {}, geometry: leg.geometry }],
+              } as FeatureCollection<LineString>
+            }
+          >
+            <Layer
+              id={`leg-${i}-shadow`}
+              type="line"
+              paint={{ 'line-color': '#111827', 'line-width': 8, 'line-opacity': 0.18 }}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+            <Layer
+              id={`leg-${i}-line`}
+              type="line"
+              paint={
+                leg.mode === 'WALK'
+                  ? { 'line-color': '#64748b', 'line-width': 4, 'line-opacity': 0.9, 'line-dasharray': [1.5, 1.5] }
+                  : { 'line-color': leg.color, 'line-width': 5, 'line-opacity': 0.95 }
+              }
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+          </Source>
+        ))}
+
         {userLocation && (
           <MyMarker
             longitude={userLocation.lng}
@@ -400,7 +530,7 @@ const MapView: React.FC<MapViewProps> = ({
         ))}
 
         {/* Arrets */}
-        {arrets.map((arret) => {
+        {visibleArrets.map((arret) => {
           const isRouteStop = routeStopIds.has(arret.id)
           const color = isRouteStop ? '#FB923C' : arret.lignes?.[0]?.ligne?.couleur ?? FALLBACK_COLOR
           return (
@@ -426,7 +556,7 @@ const MapView: React.FC<MapViewProps> = ({
         })}
 
         {/* Bus */}
-        {buses.map((bus) => {
+        {visibleBuses.map((bus) => {
           const color = bus.ligne?.couleur ?? STATUS_COLOR[bus.statut] ?? FALLBACK_COLOR
           return (
             <MyMarker

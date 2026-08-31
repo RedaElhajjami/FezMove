@@ -9,6 +9,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
 
+  // Trace de presence : NotificationBell interroge cette route toutes les 60 s
+  // sur toutes les pages authentifiees -> sert de heartbeat "utilisateur actif".
+  prisma.user
+    .update({ where: { id: authUser.id }, data: { lastSeen: new Date() } })
+    .catch(() => {});
+
   const notifications = await prisma.notification.findMany({
     where: { userId: authUser.id },
     orderBy: { createdAt: "desc" },

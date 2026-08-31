@@ -22,6 +22,7 @@ model User {
   password  String
   role      Role     @default(USAGER)
   createdAt DateTime @default(now())
+  lastSeen  DateTime?
 
   notifications     Notification[]
   itineraires       Itineraire[]

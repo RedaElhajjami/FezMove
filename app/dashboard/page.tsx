@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Bus, Calendar, TrendingUp, Users } from "lucide-react";
+import { Bus, Calendar, CircleUser, TrendingUp, Users } from "lucide-react";
 import { quickActions, type DashboardActivity, type DashboardStat } from "./components/dashboardData";
 import DashboardHero from "./components/DashboardHero";
 import DashboardMapCard from "./components/DashboardMapCard";
@@ -18,6 +18,8 @@ type DashboardApiData = {
     busArretes: number;
     busEnPanne: number;
     totalChauffeurs: number;
+    totalUtilisateurs: number;
+    usagersEnLigne: number;
     totalHoraires: number;
     retardsAujourdhui: number;
     retardMoyen: number;
@@ -39,6 +41,8 @@ const emptyStats: NonNullable<DashboardApiData["stats"]> = {
   busArretes: 0,
   busEnPanne: 0,
   totalChauffeurs: 0,
+  totalUtilisateurs: 0,
+  usagersEnLigne: 0,
   totalHoraires: 0,
   retardsAujourdhui: 0,
   retardMoyen: 0,
@@ -74,10 +78,17 @@ export default function DashboardPage() {
         trend: `${values.totalArrets} arrets dans le reseau`,
       },
       {
-        title: "Chauffeurs",
-        value: String(values.totalChauffeurs),
+        title: "Utilisateurs",
+        value: String(values.totalUtilisateurs),
         icon: Users,
         tone: "green",
+        trend: `${values.usagersEnLigne} en ligne`,
+      },
+      {
+        title: "Chauffeurs",
+        value: String(values.totalChauffeurs),
+        icon: CircleUser,
+        tone: "blue",
         trend: `${values.totalHoraires} horaires planifies`,
       },
       {

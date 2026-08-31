@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Clock, Home, MapPin, Repeat } from "lucide-react";
+import { ArrowRight, Clock, Footprints, Home, MapPin, Repeat } from "lucide-react";
 import MapView from "../../components/MapView";
 import { Arret } from "@/types/arret";
 
@@ -15,20 +15,23 @@ type ItineraryStop = {
   heurePassage: string;
 };
 
-type ItineraryLeg = {
-  ligne: { id: number; nom: string; numero: string; couleur: string };
-  stops: ItineraryStop[];
-};
+type LigneMeta = { id: number; nom: string; numero: string; couleur: string };
+
+type ItineraryLeg =
+  | { mode: "BUS"; ligne: LigneMeta; stops: ItineraryStop[] }
+  | { mode: "WALK"; from: ItineraryStop; to: ItineraryStop; meters: number; minutes: number };
 
 type Journey = {
   legs: ItineraryLeg[];
   correspondances: { id: number; nom: string }[];
   nombreArrets: number;
   dureeEstimeeMin: number;
+  walkMeters: number;
 };
 
 const BLEU = "#062350";
 const ORANGE = "#FB923C";
+const WALK_COLOR = "#64748b";
 
 export default function SearchPage() {
   const [arrets, setArrets] = useState<Arret[]>([]);
@@ -86,13 +89,16 @@ export default function SearchPage() {
     return () => controller.abort();
   }, [fromStop, toStop]);
 
-  // Tous les arrets du trajet selectionne (legs concatenes) pour la carte
+  const legEndpoints = (leg: ItineraryLeg): ItineraryStop[] =>
+    leg.mode === "BUS" ? leg.stops : [leg.from, leg.to];
+
+  // Tous les arrets du trajet selectionne (legs concatenes) pour les marqueurs / cadrage
   const routeStops = useMemo(() => {
     if (!selected) return [];
     const stops: ItineraryStop[] = [];
     selected.legs.forEach((leg, i) => {
-      leg.stops.forEach((s, j) => {
-        if (i > 0 && j === 0) return; // ne pas dupliquer l'arret de correspondance
+      legEndpoints(leg).forEach((s, j) => {
+        if (i > 0 && j === 0) return; // ne pas dupliquer l'arret de jonction
         stops.push(s);
       });
     });
@@ -105,6 +111,18 @@ export default function SearchPage() {
       ordre: s.ordre,
     }));
   }, [selected]);
+
+  // Un segment colore par leg pour la carte
+  const routeLegs = useMemo(() => {
+    if (!selected) return undefined;
+    return selected.legs.map((leg) => ({
+      stops: legEndpoints(leg).map((s) => ({ latitude: s.latitude, longitude: s.longitude })),
+      color: leg.mode === "BUS" ? leg.ligne.couleur || ORANGE : WALK_COLOR,
+      mode: leg.mode,
+    }));
+  }, [selected]);
+
+  const busLegCount = (j: Journey) => j.legs.filter((l) => l.mode === "BUS").length;
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -125,10 +143,7 @@ export default function SearchPage() {
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
             <div className="h-[420px]">
-              <MapView
-                routeStops={routeStops}
-                routeColor={selected?.legs[0]?.ligne.couleur || ORANGE}
-              />
+              <MapView routeStops={routeStops} routeLegs={routeLegs} />
             </div>
           </div>
 
@@ -183,6 +198,7 @@ export default function SearchPage() {
             <div className="space-y-2">
               {journeys.map((journey, i) => {
                 const isSelected = journey === selected;
+                const buses = busLegCount(journey);
                 return (
                   <button
                     key={i}
@@ -195,25 +211,35 @@ export default function SearchPage() {
                       {journey.legs.map((leg, j) => (
                         <span key={j} className="flex items-center gap-1.5">
                           {j > 0 && <Repeat size={12} className="text-slate-400" />}
-                          <span
-                            className="px-2 py-0.5 rounded text-white text-xs font-bold"
-                            style={{ backgroundColor: leg.ligne.couleur }}
-                          >
-                            {leg.ligne.numero}
-                          </span>
+                          {leg.mode === "BUS" ? (
+                            <span
+                              className="px-2 py-0.5 rounded text-white text-xs font-bold"
+                              style={{ backgroundColor: leg.ligne.couleur || ORANGE }}
+                            >
+                              {leg.ligne.numero}
+                            </span>
+                          ) : (
+                            <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-xs font-bold">
+                              <Footprints size={12} />
+                              {leg.meters} m
+                            </span>
+                          )}
                         </span>
                       ))}
-                      {journey.legs.length === 1 ? (
+                      {buses <= 1 && journey.legs.length === buses ? (
                         <span className="text-xs font-semibold text-green-600 ml-1">Direct</span>
                       ) : (
                         <span className="text-xs font-semibold text-slate-500 ml-1">
-                          {journey.correspondances.length} correspondance
+                          {journey.correspondances.length} changement{journey.correspondances.length > 1 ? "s" : ""}
                         </span>
                       )}
                     </div>
                     <div className="flex gap-3 mt-2 text-xs text-slate-500">
                       <span className="flex items-center gap-1"><Clock size={12} />~{journey.dureeEstimeeMin} min</span>
                       <span className="flex items-center gap-1"><MapPin size={12} />{journey.nombreArrets} arrets</span>
+                      {journey.walkMeters > 0 && (
+                        <span className="flex items-center gap-1"><Footprints size={12} />{journey.walkMeters} m</span>
+                      )}
                     </div>
                   </button>
                 );
@@ -227,43 +253,61 @@ export default function SearchPage() {
                 Detail du trajet
               </h2>
               <div className="space-y-5">
-                {selected.legs.map((leg, i) => (
-                  <div key={i}>
-                    <div className="flex items-center gap-2 mb-2">
-                      <span
-                        className="w-9 h-9 rounded-lg flex items-center justify-center text-white font-bold"
-                        style={{ backgroundColor: leg.ligne.couleur }}
-                      >
-                        {leg.ligne.numero}
+                {selected.legs.map((leg, i) =>
+                  leg.mode === "WALK" ? (
+                    <div key={i} className="flex items-start gap-2">
+                      <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-slate-100 text-slate-500">
+                        <Footprints size={17} />
                       </span>
-                      <div>
-                        <p className="text-sm font-bold text-slate-800">Ligne {leg.ligne.numero}</p>
-                        <p className="text-xs text-slate-500">{leg.ligne.nom}</p>
+                      <div className="text-sm">
+                        <p className="font-bold text-slate-800">Marche ~{leg.meters} m (~{leg.minutes} min)</p>
+                        <p className="text-xs text-slate-500">
+                          de {leg.from.nom} jusqu&apos;a {leg.to.nom}
+                        </p>
                       </div>
                     </div>
-                    <div className="relative pl-5 space-y-1.5">
-                      <div className="absolute left-1.5 top-2 bottom-2 w-px" style={{ backgroundColor: leg.ligne.couleur }} />
-                      {leg.stops.map((stop, j) => (
-                        <div key={stop.id} className="relative text-sm">
-                          <span
-                            className="absolute -left-4 top-1.5 w-2.5 h-2.5 rounded-full border-2 border-white"
-                            style={{ backgroundColor: leg.ligne.couleur }}
-                          />
-                          <span className={j === 0 || j === leg.stops.length - 1 ? "font-semibold text-slate-800" : "text-slate-500"}>
-                            {stop.nom}
-                          </span>
-                          <span className="text-xs text-slate-400 ml-2">{stop.heurePassage}</span>
+                  ) : (
+                    <div key={i}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <span
+                          className="w-9 h-9 rounded-lg flex items-center justify-center text-white font-bold"
+                          style={{ backgroundColor: leg.ligne.couleur || ORANGE }}
+                        >
+                          {leg.ligne.numero}
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold text-slate-800">Ligne {leg.ligne.numero}</p>
+                          <p className="text-xs text-slate-500">{leg.ligne.nom}</p>
                         </div>
-                      ))}
+                      </div>
+                      <div className="relative pl-5 space-y-1.5">
+                        <div className="absolute left-1.5 top-2 bottom-2 w-px" style={{ backgroundColor: leg.ligne.couleur || ORANGE }} />
+                        {leg.stops.map((stop, j) => (
+                          <div key={`${stop.id}-${j}`} className="relative text-sm">
+                            <span
+                              className="absolute -left-4 top-1.5 w-2.5 h-2.5 rounded-full border-2 border-white"
+                              style={{ backgroundColor: leg.ligne.couleur || ORANGE }}
+                            />
+                            <span className={j === 0 || j === leg.stops.length - 1 ? "font-semibold text-slate-800" : "text-slate-500"}>
+                              {stop.nom}
+                            </span>
+                            {stop.heurePassage && <span className="text-xs text-slate-400 ml-2">{stop.heurePassage}</span>}
+                          </div>
+                        ))}
+                      </div>
+                      {i < selected.legs.length - 1 && (() => {
+                        const next = selected.legs[i + 1];
+                        const jonction = next.mode === "BUS" ? next.stops[0].nom : next.from.nom;
+                        return (
+                          <p className="flex items-center gap-1 text-xs font-semibold text-orange-600 mt-2 pl-5">
+                            <ArrowRight size={12} />
+                            Changement a {jonction}
+                          </p>
+                        );
+                      })()}
                     </div>
-                    {i < selected.legs.length - 1 && (
-                      <p className="flex items-center gap-1 text-xs font-semibold text-orange-600 mt-2 pl-5">
-                        <ArrowRight size={12} />
-                        Correspondance a {selected.correspondances[i]?.nom}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                  )
+                )}
               </div>
             </section>
           )}

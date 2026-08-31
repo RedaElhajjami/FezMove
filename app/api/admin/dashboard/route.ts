@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { prisma } from "@/app/lib/db";
+import { onlineSince } from "@/app/lib/presence";
 
 type JwtUser = {
   id: number;
@@ -54,6 +55,8 @@ export async function GET(request: NextRequest) {
       busEnPanne,
       totalChauffeurs,
       totalUsagers,
+      totalUtilisateurs,
+      usagersEnLigne,
       totalHoraires,
       retardsAujourdhui,
       moyenneRetards,
@@ -71,6 +74,8 @@ export async function GET(request: NextRequest) {
       prisma.bus.count({ where: { statut: "EN_PANNE" } }),
       prisma.chauffeur.count(),
       prisma.user.count({ where: { role: "USAGER" } }),
+      prisma.user.count(),
+      prisma.user.count({ where: { lastSeen: { gte: onlineSince() } } }),
       prisma.horaire.count(),
       prisma.retard.count({
         where: {
@@ -201,6 +206,8 @@ export async function GET(request: NextRequest) {
         busEnPanne,
         totalChauffeurs,
         totalUsagers,
+        totalUtilisateurs,
+        usagersEnLigne,
         totalHoraires,
         retardsAujourdhui,
         retardMoyen: Number((moyenneRetards._avg.retardMinutes ?? 0).toFixed(1)),

@@ -91,6 +91,12 @@ export default function Sidebar({ isOpen }: SidebarProps) {
       badge: null,
     },
     {
+      icon: Users,
+      label: "Utilisateurs",
+      href: "/dashboard/users",
+      badge: null,
+    },
+    {
       icon: BusFront,
       label: "Bus Lines",
       href: "/dashboard/lines",

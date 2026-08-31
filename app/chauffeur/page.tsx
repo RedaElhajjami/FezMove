@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -106,11 +106,19 @@ export default function ChauffeurPage() {
     async function loadStops() {
       const res = await fetch("/api/bus/arrets");
       const data = await res.json();
-      setStops(Array.isArray(data) ? data : []);
+      const all = Array.isArray(data) ? data : [];
+      // Ne garder que les arrets de la ligne du chauffeur
+      const ligneId = profile?.bus?.ligne?.id;
+      const filtered = ligneId
+        ? all.filter((a: { lignes?: { ligneId: number }[] }) =>
+            a.lignes?.some((la) => la.ligneId === ligneId)
+          )
+        : all;
+      setStops(filtered);
     }
 
-    loadStops();
-  }, []);
+    if (profile) loadStops();
+  }, [profile]);
 
   useEffect(() => {
     if (!profile?.enService || !profile.debutService) {
@@ -124,18 +132,6 @@ export default function ChauffeurPage() {
     return () => window.clearInterval(interval);
   }, [profile?.enService, profile?.debutService]);
 
-  const routeStops = useMemo(() => {
-    return profile?.bus?.latitude && profile?.bus?.longitude
-      ? [{
-          id: profile.bus.id,
-          nom: `Bus ${profile.bus.numero}`,
-          latitude: profile.bus.latitude,
-          longitude: profile.bus.longitude,
-          heurePassage: "",
-          ordre: 1,
-        }]
-      : [];
-  }, [profile?.bus]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -356,9 +352,11 @@ export default function ChauffeurPage() {
                 <MapView
                   latitude={profile.bus.latitude || 34.0245}
                   longitude={profile.bus.longitude || -5.0033}
-                  zoom={15}
-                  routeStops={routeStops}
+                  zoom={14}
+                  routeStops={[]}
                   routeColor={lineColor}
+                  onlyBusId={profile.bus.id}
+                  onlyLigneId={profile.bus.ligne?.id}
                 />
               ) : (
                 <div className="flex h-full items-center justify-center text-slate-500">Aucune position disponible.</div>
