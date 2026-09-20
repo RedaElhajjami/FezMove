@@ -2,7 +2,44 @@ import { prisma } from "@/app/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 
-const NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1";
+const NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+
+// Modele surchargeable via NVIDIA_MODEL dans .env (utile si un modele est retire).
+// mistral-nemotron : rapide (~3 s), sans phase de "raisonnement" ; les gros modeles de
+// raisonnement (kimi-k3, deepseek...) sont souvent trop lents sur l'offre gratuite.
+const MODEL = process.env.NVIDIA_MODEL || "mistralai/mistral-nemotron";
+const REQUEST_TIMEOUT_MS = 20_000;
+
+const normalize = (s: string) =>
+  s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Mode secours (sans IA) : si le service de langage est indisponible, on repond quand meme
+ * a partir de la base — arret cite -> lignes qui le desservent ; ligne citee -> son parcours.
+ */
+async function fallbackAnswer(message: string): Promise<string> {
+  const lignes = await prisma.ligne.findMany({
+    include: { arrets: { where: { direction: "ALLER" }, orderBy: { ordre: "asc" }, include: { arret: true } } },
+    orderBy: { numero: "asc" },
+  });
+  const q = normalize(message);
+  const intro = "(Mode secours : l'assistant IA est momentanément indisponible.) ";
+
+  const stopNames = [...new Set(lignes.flatMap((l) => l.arrets.map((a) => a.arret.nom)))];
+  const stop = stopNames.find((n) => q.includes(normalize(n)));
+  if (stop) {
+    const ls = lignes.filter((l) => l.arrets.some((a) => a.arret.nom === stop));
+    return `${intro}L'arrêt « ${stop} » est desservi par ${ls.map((l) => `la ligne ${l.numero}`).join(", ")}.`;
+  }
+
+  const m = q.match(/ligne\s*(\d+)/);
+  const ligne = m ? lignes.find((l) => l.numero === m[1]) : undefined;
+  if (ligne) {
+    return `${intro}Ligne ${ligne.numero} (${ligne.nom}) : ${ligne.arrets.map((a) => a.arret.nom).join(" → ")}.`;
+  }
+
+  return `${intro}Le réseau compte ${lignes.length} lignes : ${lignes.map((l) => `${l.numero} (${l.nom})`).join(" ; ")}. Précisez un arrêt ou un numéro de ligne.`;
+}
 
 type JwtPayload = {
   id: number;
@@ -193,36 +230,55 @@ ${notifsCtx}
       { role: "user", content: message },
     ];
 
-    const response = await fetch(NVIDIA_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.NVIDIA_API_KEY}`,
-        "Accept": "application/json",
-      },
-      body: JSON.stringify({
-        model: "deepseek-ai/deepseek-v4-pro-0813",
-        messages,
-        max_tokens: 512,
-        temperature: 0.7,
-        top_p: 0.95,
-        stream: false,
-      }),
-    });
+    // Jusqu'a 2 essais : une erreur serveur passagere (5xx) merite un nouvel essai.
+    // Surcharge (429), modele retire (404/410) ou delai depasse : inutile d'insister.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    if (!response.ok) {
-      const err = await response.text();
-      console.error("NVIDIA status:", response.status);
-      console.error("NVIDIA body:", err);
-      throw new Error(`NVIDIA API returned ${response.status}`);
+      try {
+        const response = await fetch(NVIDIA_API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${process.env.NVIDIA_API_KEY}`,
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            messages,
+            max_tokens: 512,
+            temperature: 0.7,
+            top_p: 0.95,
+            stream: false,
+          }),
+          signal: controller.signal,
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const choice = data.choices?.[0]?.message ?? {};
+          const reply = (
+            choice.content?.trim() ||
+            choice.reasoning_content?.trim() ||
+            "Je suis désolé, je n'ai pas pu traiter votre demande."
+          ).replace(/\*\*/g, ""); // le widget n'affiche pas le Markdown : on retire le gras
+          return NextResponse.json({ reply });
+        }
+
+        console.error(`NVIDIA (${MODEL}) status:`, response.status, await response.text());
+        if (response.status < 500) break;
+      } catch (err) {
+        console.error(`NVIDIA (${MODEL}) ${(err as Error).name === "AbortError" ? "delai depasse" : "erreur reseau"}:`, err);
+        break;
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
-    const data = await response.json();
-    const reply =
-      data.choices?.[0]?.message?.content ??
-      "Je suis désolé, je n'ai pas pu traiter votre demande.";
-
-    return NextResponse.json({ reply });
+    // Le service de langage n'a pas repondu : on repond quand meme depuis la base (code 200,
+    // le widget l'affiche dans la conversation).
+    return NextResponse.json({ reply: await fallbackAnswer(message) }, { status: 200 });
   } catch (error) {
     console.error("Chatbot error:", error);
     return NextResponse.json(

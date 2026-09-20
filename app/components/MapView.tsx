@@ -8,7 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { FeatureCollection, LineString } from 'geojson'
 import { io, type Socket } from 'socket.io-client'
 import MyMarker from './MyMarker'
-import { Bus, MapPin, RefreshCw } from 'lucide-react'
+import { Bus, MapPin, RefreshCw, Repeat } from 'lucide-react'
 import { Arret } from '@/types/arret'
 import { Bus as BusType } from '@/types/bus'
 import { Ligne } from '@/types/ligne'
@@ -45,6 +45,10 @@ type RouteStop = {
   longitude: number
   heurePassage?: string
   ordre?: number
+  /** Role de l'arret dans un itineraire : sans `kind`, marqueur numerote classique. */
+  kind?: 'start' | 'end' | 'transfer' | 'via'
+  /** Couleur du marqueur (couleur de la ligne) pour les arrets intermediaires. */
+  color?: string
 }
 
 type RouteLeg = {
@@ -66,6 +70,14 @@ interface MapViewProps {
   onlyLigneId?: number
   /** N'afficher que ce bus (prioritaire sur onlyLigneId pour les bus). */
   onlyBusId?: number
+  /**
+   * Mode "focus" : quand un trajet est fourni (routeStops), masque les arrets du reseau
+   * et ne garde que les bus des lignes de `focusLigneIds`.
+   */
+  focusRoute?: boolean
+  focusLigneIds?: number[]
+  /** false = ne dessine aucun bus (defaut : true). */
+  showBuses?: boolean
 }
 
 const STATUS_COLOR: Record<StatutBus, string> = {
@@ -94,6 +106,9 @@ const MapView: React.FC<MapViewProps> = ({
   routeLegs,
   onlyLigneId,
   onlyBusId,
+  focusRoute = false,
+  focusLigneIds,
+  showBuses = true,
 }) => {
   const mapRef = useRef<MapRef | null>(null)
   const [arrets, setArrets] = useState<ArretWithLignes[]>([])
@@ -333,16 +348,31 @@ const MapView: React.FC<MapViewProps> = ({
   const routeStopIds = new Set(routeStops.map((stop) => stop.id))
 
   // Filtrage optionnel : n'afficher que la ligne / le bus demande
+  // Mode focus : un trajet est affiche -> on ne montre que lui (voir props focusRoute / focusLigneIds)
+  const focus = focusRoute && routeStops.length > 0
+  const hasKinds = routeStops.some((s) => s.kind)
+
   const visibleArrets = useMemo(() => {
+    if (focus) return [] // les marqueurs du trajet remplacent les arrets du reseau
     if (!onlyLigneId) return arrets
     return arrets.filter((a) => a.lignes?.some((la) => la.ligneId === onlyLigneId))
-  }, [arrets, onlyLigneId])
+  }, [arrets, onlyLigneId, focus])
 
   const visibleBuses = useMemo(() => {
+    if (!showBuses) return []
+    if (focus) return buses.filter((b) => b.ligne?.id != null && (focusLigneIds ?? []).includes(b.ligne.id))
     if (onlyBusId) return buses.filter((b) => b.id === onlyBusId)
     if (onlyLigneId) return buses.filter((b) => b.ligne?.id === onlyLigneId)
     return buses
-  }, [buses, onlyBusId, onlyLigneId])
+  }, [buses, onlyBusId, onlyLigneId, showBuses, focus, focusLigneIds])
+
+  // Ordre de dessin : intermediaires < changements < depart/arrivee (les importants au-dessus)
+  const orderedRouteStops = useMemo(() => {
+    const weight = (k?: RouteStop['kind']) => (k === 'start' || k === 'end' ? 2 : k === 'transfer' ? 1 : 0)
+    return routeStops
+      .map((stop, index) => ({ stop, index }))
+      .sort((a, b) => weight(a.stop.kind) - weight(b.stop.kind))
+  }, [routeStops])
 
   // En mode "une seule ligne", cadrer la carte sur tous les arrets de la ligne
   useEffect(() => {
@@ -390,12 +420,14 @@ const MapView: React.FC<MapViewProps> = ({
         <div className="absolute top-3 left-3 z-10 flex md:gap-2">
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700">
             <MapPin size={13} className="text-blue-500" />
-            {visibleArrets.length} arrets
+            {focus ? `${routeStops.length} arrets sur le trajet` : `${visibleArrets.length} arrets`}
           </div>
-          <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700">
-            <Bus size={13} className="text-green-500" />
-            {visibleBuses.length} bus
-          </div>
+          {showBuses && (
+            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700">
+              <Bus size={13} className="text-green-500" />
+              {focus ? `${visibleBuses.length} bus sur vos lignes` : `${visibleBuses.length} bus`}
+            </div>
+          )}
           <button
             onClick={() => { fetchArrets(); fetchBuses() }}
             className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg shadow text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
@@ -403,7 +435,7 @@ const MapView: React.FC<MapViewProps> = ({
             <RefreshCw size={13} />
             Actualiser
           </button>
-          {routeStops.length > 0 && (
+          {routeStops.length > 0 && !focus && (
             <div className="flex items-center gap-1.5 bg-orange-50 px-3 py-1.5 rounded-lg shadow text-xs font-medium text-orange-700">
               <MapPin size={13} />
               {loadingRoute ? 'Tracage...' : `${routeStops.length} arrets`}
@@ -503,35 +535,85 @@ const MapView: React.FC<MapViewProps> = ({
           </MyMarker>
         )}
         {/* Arrets du trajet selectionne */}
-        {routeStops.map((stop, index) => (
-          <MyMarker
-            key={`route-stop-${stop.id}-${index}`}
-            longitude={stop.longitude}
-            latitude={stop.latitude}
-            color={routeColor}
-            onClick={() => {
-              setSelectedBus(null)
-              setSelectedArret({
-                id: stop.id,
-                nom: stop.nom,
-                latitude: stop.latitude,
-                longitude: stop.longitude,
-              } as ArretWithLignes)
-            }}
-          >
-            <div
-              className="w-9 h-9 flex items-center justify-center rounded-full border-2 border-white cursor-pointer hover:scale-125 transition-transform shadow-lg ring-4 ring-orange-200 text-white text-xs font-bold"
-              style={{ backgroundColor: routeColor }}
-              title={stop.nom}
+        {orderedRouteStops.map(({ stop, index }) => {
+          const kind = stop.kind
+          const select = () => {
+            setSelectedBus(null)
+            setSelectedArret({
+              id: stop.id,
+              nom: stop.nom,
+              latitude: stop.latitude,
+              longitude: stop.longitude,
+            } as ArretWithLignes)
+          }
+
+          // Sans role d'itineraire : marqueur numerote classique (autres pages)
+          if (!kind) {
+            return (
+              <MyMarker
+                key={`route-stop-${stop.id}-${index}`}
+                longitude={stop.longitude}
+                latitude={stop.latitude}
+                color={routeColor}
+                onClick={select}
+              >
+                <div
+                  className="w-9 h-9 flex items-center justify-center rounded-full border-2 border-white cursor-pointer hover:scale-125 transition-transform shadow-lg ring-4 ring-orange-200 text-white text-xs font-bold"
+                  style={{ backgroundColor: routeColor }}
+                  title={stop.nom}
+                >
+                  {index + 1}
+                </div>
+              </MyMarker>
+            )
+          }
+
+          // Marqueurs lisibles d'un itineraire : A (depart) / B (arrivee) / changement / passage
+          const isEnd = kind === 'start' || kind === 'end'
+          const showName = isEnd || kind === 'transfer'
+          return (
+            <MyMarker
+              key={`route-stop-${stop.id}-${index}`}
+              longitude={stop.longitude}
+              latitude={stop.latitude}
+              color={routeColor}
+              onClick={select}
+              zIndex={isEnd ? 30 : kind === 'transfer' ? 25 : 5}
             >
-              {index + 1}
-            </div>
-          </MyMarker>
-        ))}
+              <div className="relative flex items-center justify-center cursor-pointer" title={stop.nom}>
+                {isEnd && (
+                  <div
+                    className="w-9 h-9 flex items-center justify-center rounded-full border-2 border-white shadow-lg text-white text-sm font-black"
+                    style={{ backgroundColor: kind === 'start' ? '#16a34a' : '#dc2626' }}
+                  >
+                    {kind === 'start' ? 'A' : 'B'}
+                  </div>
+                )}
+                {kind === 'transfer' && (
+                  <div className="w-7 h-7 flex items-center justify-center rounded-full bg-white border-[3px] border-orange-500 shadow-lg">
+                    <Repeat size={13} className="text-orange-600" />
+                  </div>
+                )}
+                {kind === 'via' && (
+                  <div
+                    className="w-3.5 h-3.5 rounded-full border-2 border-white shadow"
+                    style={{ backgroundColor: stop.color ?? routeColor }}
+                  />
+                )}
+                {showName && (
+                  <span className="absolute top-full mt-1 whitespace-nowrap rounded bg-white/95 px-1.5 py-0.5 text-[11px] font-semibold text-slate-800 shadow ring-1 ring-slate-200">
+                    {stop.nom}
+                  </span>
+                )}
+              </div>
+            </MyMarker>
+          )
+        })}
 
         {/* Arrets */}
         {visibleArrets.map((arret) => {
           const isRouteStop = routeStopIds.has(arret.id)
+          if (isRouteStop && hasKinds) return null // deja dessine par le marqueur A/B/changement
           const color = isRouteStop ? '#FB923C' : arret.lignes?.[0]?.ligne?.couleur ?? FALLBACK_COLOR
           return (
             <MyMarker
@@ -564,16 +646,25 @@ const MapView: React.FC<MapViewProps> = ({
               longitude={bus.longitude}
               latitude={bus.latitude}
               color={color}
+              zIndex={focus ? 15 : undefined}
               onClick={() => {
                 setSelectedArret(null)
                 setSelectedBus(bus)
               }}
             >
               <div
-                className="flex items-center justify-center w-10 h-10 rounded-full cursor-pointer hover:scale-110 transition-transform shadow-lg border-2 border-white"
+                className="relative flex items-center justify-center w-10 h-10 rounded-full cursor-pointer hover:scale-110 transition-transform shadow-lg border-2 border-white"
                 style={{ backgroundColor: color }}
               >
                 <Bus size={20} className="text-white" />
+                {focus && bus.ligne?.numero && (
+                  <span
+                    className="absolute -bottom-1.5 -right-1.5 min-w-5 rounded-full bg-white px-1 text-center text-[11px] font-black leading-5 shadow ring-1 ring-slate-300"
+                    style={{ color }}
+                  >
+                    {bus.ligne.numero}
+                  </span>
+                )}
               </div>
             </MyMarker>
           )

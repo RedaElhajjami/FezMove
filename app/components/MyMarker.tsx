@@ -11,6 +11,7 @@ const MyMarker = ({
   image,
   children,
   onClick,
+  zIndex,
 }: {
   longitude: number
   latitude: number
@@ -18,12 +19,19 @@ const MyMarker = ({
   image?: string
   children?: React.ReactNode
   onClick?: () => void
+  /** Ordre d'empilement : les marqueurs importants (depart, arrivee) passent au-dessus des bus. */
+  zIndex?: number
 }) => {
   // ❌ STOP RENDER if invalid coords
   if (!isValidCoord(longitude, latitude)) return null
 
   return (
-    <Marker longitude={longitude} latitude={latitude} onClick={onClick}>
+    <Marker
+      longitude={longitude}
+      latitude={latitude}
+      onClick={onClick}
+      style={zIndex != null ? { zIndex } : undefined}
+    >
       {children ?? (
         <div className="flex flex-col items-center cursor-pointer">
           <div

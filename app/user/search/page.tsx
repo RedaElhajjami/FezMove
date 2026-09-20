@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Clock, Footprints, Home, MapPin, Repeat } from "lucide-react";
+import { ArrowRight, Clock, Footprints, Home, Layers, MapPin, Repeat } from "lucide-react";
 import MapView from "../../components/MapView";
 import { Arret } from "@/types/arret";
 
@@ -42,6 +42,7 @@ export default function SearchPage() {
   const [selected, setSelected] = useState<Journey | null>(null);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false); // false = la carte n'affiche que le trajet choisi
 
   useEffect(() => {
     async function loadNetwork() {
@@ -95,21 +96,42 @@ export default function SearchPage() {
   // Tous les arrets du trajet selectionne (legs concatenes) pour les marqueurs / cadrage
   const routeStops = useMemo(() => {
     if (!selected) return [];
-    const stops: ItineraryStop[] = [];
+    const flat: { s: ItineraryStop; color: string }[] = [];
+    // arrets ou l'on change de vehicule (fin d'un tronçon suivi d'un autre / debut d'un tronçon precede d'un autre)
+    const transferIds = new Set<number>();
     selected.legs.forEach((leg, i) => {
-      legEndpoints(leg).forEach((s, j) => {
+      const pts = legEndpoints(leg);
+      const color = leg.mode === "BUS" ? leg.ligne.couleur || ORANGE : WALK_COLOR;
+      if (i > 0) transferIds.add(pts[0].id);
+      if (i < selected.legs.length - 1) transferIds.add(pts[pts.length - 1].id);
+      pts.forEach((s, j) => {
         if (i > 0 && j === 0) return; // ne pas dupliquer l'arret de jonction
-        stops.push(s);
+        flat.push({ s, color });
       });
     });
-    return stops.map((s) => ({
+    return flat.map(({ s, color }, idx) => ({
       id: s.id,
       nom: s.nom,
       latitude: s.latitude,
       longitude: s.longitude,
       heurePassage: s.heurePassage,
       ordre: s.ordre,
+      color,
+      kind:
+        idx === 0
+          ? ("start" as const)
+          : idx === flat.length - 1
+            ? ("end" as const)
+            : transferIds.has(s.id)
+              ? ("transfer" as const)
+              : ("via" as const),
     }));
+  }, [selected]);
+
+  // Lignes de bus empruntees : seuls leurs bus sont mis en avant sur la carte
+  const focusLigneIds = useMemo(() => {
+    if (!selected) return [];
+    return [...new Set(selected.legs.flatMap((l) => (l.mode === "BUS" ? [l.ligne.id] : [])))];
   }, [selected]);
 
   // Un segment colore par leg pour la carte
@@ -142,8 +164,48 @@ export default function SearchPage() {
         {/* Colonne principale : carte + selecteurs */}
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm">
+            {selected && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                {/* Legende : ce que signifient les marqueurs */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                  <span className="flex items-center gap-1.5">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-green-600 text-[11px] font-black text-white">A</span>
+                    Depart
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[11px] font-black text-white">B</span>
+                    Arrivee
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-orange-500 bg-white">
+                      <Repeat size={10} className="text-orange-600" />
+                    </span>
+                    Changement
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-0 w-6 border-t-2 border-dashed" style={{ borderColor: WALK_COLOR }} />
+                    A pied
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => setShowAll((v) => !v)}
+                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-orange-300 hover:text-orange-600"
+                >
+                  <Layers size={14} />
+                  {showAll ? "Trajet seul" : "Tout le reseau"}
+                </button>
+              </div>
+            )}
+
             <div className="h-[420px]">
-              <MapView routeStops={routeStops} routeLegs={routeLegs} />
+              <MapView
+                routeStops={routeStops}
+                routeLegs={routeLegs}
+                focusRoute={!showAll}
+                focusLigneIds={focusLigneIds}
+                showBuses={showAll || !!selected}
+              />
             </div>
           </div>
 

@@ -15,7 +15,7 @@ Projet de Fin d'Etudes — Bac+5.
 | Carte | MapLibre GL + `react-map-gl` (fond OpenFreeMap) |
 | Tracage d'itineraire | API publique OSRM (routage reel sur les routes) |
 | Temps reel | Socket.io (positions GPS des bus poussees en direct) |
-| Assistant IA | API NVIDIA (modele `moonshotai/kimi-k3`), contexte injecte depuis la base de donnees |
+| Assistant IA | API NVIDIA (modele `mistralai/mistral-nemotron`, configurable via `NVIDIA_MODEL`, repli automatique), contexte injecte depuis la base de donnees |
 | Notifications | Web Push (protocole VAPID) + service worker |
 | Protection des routes | `proxy.ts` (edge) — verification JWT via `jose`, redirection par role |
 

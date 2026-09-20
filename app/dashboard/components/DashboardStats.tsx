@@ -13,7 +13,11 @@ const toneClasses: Record<DashboardStat["tone"], string> = {
 
 export default function DashboardStats({ stats }: DashboardStatsProps) {
   return (
-    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <section
+      className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${
+        stats.length >= 5 ? "xl:grid-cols-5" : "xl:grid-cols-4"
+      }`}
+    >
       {stats.map((stat) => {
         const Icon = stat.icon;
 
