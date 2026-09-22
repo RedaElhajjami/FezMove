@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import type { User } from '@/types/user'; // adjust path as needed
 
 export default function LoginPage() {
@@ -14,8 +13,6 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-
-  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -41,13 +38,18 @@ export default function LoginPage() {
 
       const user: User = data.user;
 
-      if(user.role === "ADMIN"){
-        router.push('/dashboard')
-      }else if(user.role === "USAGER"){
-        router.push('/user')
-      }else{
-        router.push('/chauffeur')
+      // Rechargement complet (et non router.push) : garantit que la page cible
+      // est redemandée avec le cookie fraichement pose, sans tomber sur une
+      // version mise en cache par Next.js d'avant la connexion (qui renvoyait
+      // vers /login faute de cookie a l'epoque).
+      if (user.role === "ADMIN") {
+        window.location.href = "/dashboard";
+      } else if (user.role === "USAGER") {
+        window.location.href = "/user";
+      } else {
+        window.location.href = "/chauffeur";
       }
+      return;
     } catch (err) {
       setError('Network error. Please check your connection and try again.');
     } finally {
@@ -63,7 +65,7 @@ export default function LoginPage() {
         <div className="flex justify-center mb-8">
           <Image
             src="/logo1.png"
-            alt="FeBus Logo"
+            alt="fezmove Logo"
             width={120}
             height={120}
             className="object-contain rounded-xl shadow-black shadow-xl/30"

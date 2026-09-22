@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Mail, Lock, User, Eye, EyeOff, Loader2, Check, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -19,7 +18,6 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(false);
-  const router = useRouter()
   // Password validation
   const passwordRequirements = {
     length: formData.password.length >= 8,
@@ -77,7 +75,10 @@ export default function RegisterPage() {
       })
       const result = await reponse.json();
       if (result.success) {
-        router.push('/user')
+        // Rechargement complet : garantit que /user est redemandee avec le
+        // cookie fraichement pose (meme raison que sur la page de connexion).
+        window.location.href = "/user";
+        return;
       } else {
         setError(result.error || "Registration failed")
       }
@@ -97,7 +98,7 @@ export default function RegisterPage() {
         <div className="flex justify-center mb-8">
           <Image
             src="/logo1.png"
-            alt="FeBus Logo"
+            alt="fezmove Logo"
             width={120}
             height={120}
             className="object-contain rounded-xl shadow-black shadow-xl/30"

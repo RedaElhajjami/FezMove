@@ -170,7 +170,7 @@ export default function ReportsPage() {
 
       {/* En-tete visible seulement a l'impression */}
       <div className="print-only mb-4">
-        <h1 className="text-2xl font-bold text-[#062350]">FeBus - Rapport d&apos;activite</h1>
+        <h1 className="text-2xl font-bold text-[#062350]">FezMove - Rapport d&apos;activite</h1>
         <p className="text-sm text-slate-500">
           Genere le {generatedAt.toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}
         </p>
