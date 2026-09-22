@@ -104,16 +104,16 @@ export default function LandingPage() {
 
   const features = [
     { icon: MapPin,     title: 'Suivi en temps réel',   desc: 'Localisez chaque bus sur la carte à la seconde près grâce au GPS intégré.',           color: '#F97316', delay: 0   },
-    { icon: Brain,      title: 'IA prédictive',          desc: "Le moteur d'IA prédit les retards et optimise les itinéraires automatiquement.",       color: '#8B5CF6', delay: 80  },
+    { icon: Brain,      title: 'Assistant intelligent',  desc: "Un assistant conversationnel répond à vos questions sur les lignes, horaires et arrêts, à partir des données réelles du réseau.", color: '#8B5CF6', delay: 80  },
     { icon: Bell,       title: 'Alertes intelligentes',  desc: 'Notifications push instantanées pour les retards, correspondances et modifications.',   color: '#EC4899', delay: 240 },
     { icon: BarChart3,  title: 'Tableau de bord admin',  desc: 'Statistiques avancées, gestion des lignes et rapports exportables en un clic.',        color: '#10B981', delay: 320 },
-    { icon: Shield,     title: 'Sécurité & fiabilité',   desc: "Données chiffrées, infrastructure cloud redondante et SLA de 99,9 % de disponibilité.", color: '#F59E0B', delay: 400 },
+    { icon: Shield,     title: 'Sécurité & fiabilité',   desc: "Mots de passe hachés, sessions sécurisées par jeton signé, et accès cloisonné selon le rôle de chaque utilisateur.", color: '#F59E0B', delay: 400 },
   ];
 
   const steps = [
     { n: '01', title: "Accédez à la plateforme",     desc: "Accessible depuis votre navigateur",     color: '#F97316' },
     { n: '02', title: 'Créez votre compte',    desc: 'Inscription rapide avec email ou Google. Vos préférences sauvegardées automatiquement.', color: '#8B5CF6' },
-    { n: '03', title: 'Planifiez votre trajet', desc: "Entrez votre destination. L'IA calcule l'itinéraire optimal en temps réel.",     color: '#06B6D4' },
+    { n: '03', title: 'Planifiez votre trajet', desc: "Entrez votre destination. L'itinéraire le plus rapide est calculé aussitôt, correspondances et marche comprises.", color: '#06B6D4' },
     { n: '04', title: 'Voyagez sereinement',   desc: 'Suivez votre bus en direct et recevez des alertes si quoi que ce soit change.',    color: '#10B981' },
   ];
 
@@ -254,7 +254,7 @@ export default function LandingPage() {
           <span className="w-5.5 h-5.5 rounded-full bg-[#F97316] flex items-center justify-center">
             <Zap size={12} color="#fff" />
           </span>
-          Propulsé par l'Intelligence Artificielle
+          Suivi des bus en temps réel
         </div>
 
         {/* Title */}
@@ -263,15 +263,15 @@ export default function LandingPage() {
           style={{ fontSize: 'clamp(44px, 7vw, 88px)' }}
         >
           La mobilité urbaine<br />
-          <span className="text-[#F97316]">réinventée</span>{' '}
-          <span className="text-[#8B5CF6]">par</span>{' '}
-          <span className="text-[#06B6D4]">l'IA</span>
+          <span className="text-[#F97316]">suivie</span>{' '}
+          <span className="text-[#8B5CF6]">en</span>{' '}
+          <span className="text-[#06B6D4]">temps réel</span>
         </h1>
 
         {/* Subtitle */}
         <p className="anim-fade-2 max-w-140 text-[18px] leading-[1.65] text-white/45 mb-11">
           FezMove connecte usagers, conducteurs et gestionnaires en une plateforme unifiée —
-          suivi en temps réel, itinéraires optimisés et données prédictives pour des réseaux de bus plus intelligents.
+          suivi des bus en temps réel, itinéraires avec correspondances, et un assistant intelligent pour répondre à vos questions sur le réseau.
         </p>
 
         {/* Actions */}
@@ -303,7 +303,7 @@ export default function LandingPage() {
           </div>
           <div className="float-b3 hidden md:flex absolute top-[45%] -right-12 bg-[#13131F] border border-white/[0.07] rounded-[14px] px-3.5 py-2.5 items-center gap-2.5 shadow-[0_20px_40px_rgba(0,0,0,0.4)] text-[13px] font-medium whitespace-nowrap z-10">
             <Brain size={16} color="#8B5CF6" />
-            <span className="text-[#F1F0EC]">IA : aucun retard prédit</span>
+            <span className="text-[#F1F0EC]">Assistant : en ligne</span>
           </div>
 
           {/* Screen */}
@@ -463,7 +463,7 @@ export default function LandingPage() {
           Une plateforme,<br />deux dimensions
         </h2>
         <p className="text-[17px] text-white/45 leading-[1.7] max-w-135">
-          Web, mobile et IA — trois couches complémentaires qui travaillent ensemble en temps réel.
+          Web et assistant intelligent — deux couches complémentaires qui travaillent ensemble en temps réel.
         </p>
 
         <div className="grid grid-cols-2 max-md:grid-cols-1 gap-5 mt-16">
@@ -472,13 +472,13 @@ export default function LandingPage() {
               icon: Globe, color: '#F97316', bg: 'rgba(249,115,22,0.1)',
               title: 'Application Web',
               desc: 'Interface de gestion complète pour les administrateurs et exploitants de réseaux.',
-              perks: ['Tableau de bord en temps réel', 'Gestion des lignes & horaires', 'Rapports exportables', 'Gestion multi-réseaux'],
+              perks: ['Tableau de bord en temps réel', 'Gestion des lignes & horaires', 'Rapports exportables', 'Utilisateurs actifs en direct'],
             },
             {
               icon: Brain, color: '#06B6D4', bg: 'rgba(6,182,212,0.1)',
-              title: 'Moteur IA',
-              desc: 'Le cerveau de FeBus analyse les données pour anticiper et optimiser en continu.',
-              perks: ["Prédiction des retards", "Optimisation des itinéraires", "Analyse comportementale", "Apprentissage continu"],
+              title: 'Assistant intelligent',
+              desc: "L'assistant conversationnel de FezMove répond aux questions sur les lignes, horaires et arrêts, à partir des données réelles du réseau.",
+              perks: ["Disponible 24/7 pour les 3 rôles", "Réponses fondées sur la base de données", "Compréhension du langage naturel", "Réponse de secours si le service est indisponible"],
             },
           ].map((c) => {
             // eslint-disable-next-line react-hooks/rules-of-hooks
