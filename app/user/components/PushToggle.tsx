@@ -34,10 +34,31 @@ export default function PushToggle() {
 
   useEffect(() => {
     if (state !== "loading") return;
-    navigator.serviceWorker.ready
+    // navigator.serviceWorker.ready n'aboutit que si un service worker est
+    // deja actif pour cette page. Au tout premier chargement, aucun ne l'est
+    // encore (il n'est enregistre que dans subscribe(), au clic) : on restait
+    // donc bloque indefiniment sur "loading". On l'enregistre ici d'abord
+    // (idempotent : sans effet si deja enregistre) avant d'attendre "ready".
+    let done = false;
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => navigator.serviceWorker.ready)
       .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => setState(sub ? "subscribed" : "idle"))
-      .catch(() => setState("idle"));
+      .then((sub) => {
+        done = true;
+        setState(sub ? "subscribed" : "idle");
+      })
+      .catch(() => {
+        done = true;
+        setState("idle");
+      });
+    // Filet de securite : si rien n'a abouti apres 3 s (navigateur lent,
+    // souci reseau...), on affiche quand meme le bouton plutot que de rester
+    // bloque indefiniment sur "…".
+    const timer = setTimeout(() => {
+      if (!done) setState("idle");
+    }, 3000);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -89,7 +110,14 @@ export default function PushToggle() {
     }
   }
 
-  if (state === "unsupported") return null;
+  if (state === "unsupported") {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-slate-400">
+        <BellOff size={13} />
+        Notifications push non disponibles ici
+      </p>
+    );
+  }
 
   if (state === "denied") {
     return (
