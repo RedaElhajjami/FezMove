@@ -25,7 +25,9 @@ type ScheduleForm = {
   jours: string;
 };
 
-const emptyForm: ScheduleForm = { ligneId: "", arretId: "", heureDepart: "", jours: "" };
+// Jours et heure de depart pre-remplis par defaut, pour ne pas avoir a les
+// retaper a chaque nouvel horaire (modifiables ensuite si besoin).
+const emptyForm: ScheduleForm = { ligneId: "", arretId: "", heureDepart: "06:00", jours: "Lun-Dim" };
 
 type ViewMode = "grille" | "liste";
 
@@ -207,7 +209,14 @@ export default function SchedulesPage() {
                 <option key={stop.id} value={stop.id}>{stop.nom}</option>
               ))}
             </select>
-            <FormInput label="Heure depart" type="time" value={formData.heureDepart} onChange={(value) => setFormData({ ...formData, heureDepart: value })} />
+            <FormInput
+              label="Heure depart"
+              type="time"
+              value={formData.heureDepart}
+              onChange={(value) => setFormData({ ...formData, heureDepart: value })}
+              min="06:00"
+              max="19:00"
+            />
             <FormInput label="Jours (ex: Lun-Sam)" value={formData.jours} onChange={(value) => setFormData({ ...formData, jours: value })} />
           </div>
           <button onClick={saveSchedule} className="mt-5 rounded-lg bg-[#062350] px-5 py-3 font-bold text-white">
@@ -445,13 +454,29 @@ function ListeHoraires({
   );
 }
 
-function FormInput({ label, value, onChange, type = "text" }: { label: string; value: string; onChange: (value: string) => void; type?: string }) {
+function FormInput({
+  label,
+  value,
+  onChange,
+  type = "text",
+  min,
+  max,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  min?: string;
+  max?: string;
+}) {
   return (
     <input
       type={type}
       placeholder={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
+      min={min}
+      max={max}
       className="rounded-lg border-2 border-orange-200 px-4 py-3 text-black outline-none focus:border-[#FB923C]"
     />
   );

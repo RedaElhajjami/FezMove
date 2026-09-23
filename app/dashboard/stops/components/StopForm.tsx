@@ -48,7 +48,22 @@ export default function StopForm({ arret, onSuccess, onCancel, lignes }: StopFor
       setError("Veuillez choisir une position sur la carte.");
       return;
     }
+        if (!isEdit) {
+      if (!form.ligneId) {
+        setError("Veuillez choisir une ligne.");
+        return;
+      }
 
+      if (!form.ordre || form.ordre <= 0) {
+        setError("L'ordre dans la ligne est obligatoire.");
+        return;
+      }
+
+      if (!form.heurePassage || form.heurePassage.trim() === "") {
+        setError("L'heure de passage est obligatoire.");
+        return;
+      }
+    }
     setLoading(true);
     try {
       let res: Response;
@@ -170,36 +185,52 @@ export default function StopForm({ arret, onSuccess, onCancel, lignes }: StopFor
             </p>
           )}
         </div>
-        <select
-          className="rounded-lg border-2 border-orange-200 px-4 py-3 text-black"
-          value={form.ligneId ?? ""}
-          onChange={(e) => setForm({ ...form, ligneId: Number(e.target.value) })}
-        >
-          <option value="">Choisir une ligne</option>
-          {lignes.map((l) => (
-            <option key={l.id} value={l.id}>
-              Ligne {l.numero} - {l.nom}
-            </option>
-          ))}
-        </select>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <select
+            className="rounded-lg border-2 border-orange-200 px-4 py-3 text-black"
+            value={form.ligneId ?? ""}
+            onChange={(e) => {
+              const ligneId = Number(e.target.value);
+              // Pre-remplit avec le prochain ordre libre sur cette ligne
+              // (dernier ordre existant + 1), pour eviter deux arrets avec
+              // le meme numero sur une meme ligne.
+              const selected = lignes.find((l) => l.id === ligneId);
+              const maxOrdre = (selected?.arrets ?? []).reduce(
+                (max, la) => Math.max(max, la.ordre ?? 0),
+                0
+              );
+              setForm({ ...form, ligneId, ordre: maxOrdre + 1 });
+            }}
+          >
+            <option value="">Choisir une ligne</option>
+            {lignes.map((l) => (
+              <option key={l.id} value={l.id}>
+                Ligne {l.numero} - {l.nom}
+              </option>
+            ))}
+          </select>
 
-        <input
-          type="number"
-          placeholder="Ordre dans la ligne"
-          value={form.ordre ?? ""}
-          onChange={(e) =>
-            setForm({ ...form, ordre: Number(e.target.value) })
-          }
-        />
+          <input
+            className="rounded-lg border-2 border-orange-200 px-4 py-3 text-black"
+            type="number"
+            placeholder="Ordre dans la ligne"
+            value={form.ordre ?? ""}
+            onChange={(e) =>
+              setForm({ ...form, ordre: Number(e.target.value) })
+            }
+          />
 
-        <input
-          type="text"
-          placeholder="Heure de passage (ex: 08:30)"
-          value={form.heurePassage ?? ""}
-          onChange={(e) =>
-            setForm({ ...form, heurePassage: e.target.value })
-          }
-        />
+          <input
+            className="rounded-lg border-2 border-orange-200 px-4 py-3 text-black"
+            type="text"
+            placeholder="Heure de passage (ex: 08:30)"
+            value={form.heurePassage ?? ""}
+            onChange={(e) =>
+              setForm({ ...form, heurePassage: e.target.value })
+            }
+          />
+        </div>
+        
         <div className="mt-5 flex gap-3">
           <button
             onClick={handleSubmit}
