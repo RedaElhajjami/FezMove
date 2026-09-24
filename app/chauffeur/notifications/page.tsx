@@ -1,16 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, LogOut } from "lucide-react";
 import NotificationsView from "@/app/components/NotificationsView";
 
 export default function ChauffeurNotificationsPage() {
-  const router = useRouter();
-
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
+    window.location.href = "/";
   }
 
   return (

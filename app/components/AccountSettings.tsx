@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { KeyRound, Loader2, LogOut, Mail, User as UserIcon } from "lucide-react";
 
 const BLEU = "#062350";
@@ -12,7 +11,6 @@ type Me = { id: number; nom: string; prenom: string; email: string; role: string
 type Feedback = { type: "ok" | "err"; text: string } | null;
 
 export default function AccountSettings({ pushToggle }: { pushToggle?: React.ReactNode }) {
-  const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -102,7 +100,7 @@ export default function AccountSettings({ pushToggle }: { pushToggle?: React.Rea
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
+    window.location.href = "/";
   }
 
   if (loading) {

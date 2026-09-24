@@ -19,7 +19,6 @@ import {
   Bell,
   type LucideIcon,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { User } from "@/types/user";
 
 interface SidebarProps {
@@ -37,7 +36,6 @@ type MenuItem = {
 export default function Sidebar({ isOpen }: SidebarProps) {
   const [expandedMenu, setExpandedMenu] = useState<string | null>(null);
   const [logout, setLogout] = useState(false);
-  const router = useRouter()
   const [user, setUser] = useState<User>();
   const [loading, setLoading] = useState(true);
 
@@ -67,7 +65,11 @@ export default function Sidebar({ isOpen }: SidebarProps) {
 
       })
       if (response.ok) {
-        router.push('/')
+        // Rechargement complet (et non router.push) : garantit que la page
+        // d'accueil est redemandee avec le cookie fraichement supprime, sans
+        // tomber sur une version mise en cache par Next.js d'avant la
+        // deconnexion (meme raison que pour la page de connexion).
+        window.location.href = "/";
       } else {
         console.error('Logout failed');
       }

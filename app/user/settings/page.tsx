@@ -1,18 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import UserHeader from "../components/UserHeader";
 import PushToggle from "../components/PushToggle";
 import AccountSettings from "@/app/components/AccountSettings";
 
 export default function UserSettingsPage() {
-  const router = useRouter();
-
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
+    window.location.href = "/";
   }
 
   return (
