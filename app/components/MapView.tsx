@@ -78,6 +78,12 @@ interface MapViewProps {
   focusLigneIds?: number[]
   /** false = ne dessine aucun bus (defaut : true). */
   showBuses?: boolean
+  /**
+   * Espace chauffeur : fige le bus `onlyBusId` a cette position (celle partagee
+   * par le chauffeur) au lieu de suivre la simulation. Usager et admin ne
+   * passent pas cette prop : ils voient le bus bouger normalement.
+   */
+  fixedBusPosition?: { latitude: number; longitude: number }
 }
 
 const STATUS_COLOR: Record<StatutBus, string> = {
@@ -109,6 +115,7 @@ const MapView: React.FC<MapViewProps> = ({
   focusRoute = false,
   focusLigneIds,
   showBuses = true,
+  fixedBusPosition,
 }) => {
   const mapRef = useRef<MapRef | null>(null)
   const [arrets, setArrets] = useState<ArretWithLignes[]>([])
@@ -361,10 +368,13 @@ const MapView: React.FC<MapViewProps> = ({
   const visibleBuses = useMemo(() => {
     if (!showBuses) return []
     if (focus) return buses.filter((b) => b.ligne?.id != null && (focusLigneIds ?? []).includes(b.ligne.id))
-    if (onlyBusId) return buses.filter((b) => b.id === onlyBusId)
+    if (onlyBusId) {
+      const own = buses.filter((b) => b.id === onlyBusId)
+      return fixedBusPosition ? own.map((b) => ({ ...b, ...fixedBusPosition })) : own
+    }
     if (onlyLigneId) return buses.filter((b) => b.ligne?.id === onlyLigneId)
     return buses
-  }, [buses, onlyBusId, onlyLigneId, showBuses, focus, focusLigneIds])
+  }, [buses, onlyBusId, onlyLigneId, showBuses, focus, focusLigneIds, fixedBusPosition])
 
   // Ordre de dessin : intermediaires < changements < depart/arrivee (les importants au-dessus)
   const orderedRouteStops = useMemo(() => {

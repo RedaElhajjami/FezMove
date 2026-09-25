@@ -78,6 +78,9 @@ export default function ChauffeurPage() {
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
   const [sharingPosition, setSharingPosition] = useState(false);
+  // Position du bus affichee dans l'espace chauffeur : figee (elle ne suit pas la
+  // simulation) et mise a jour uniquement par "Partager ma position".
+  const [busPosition, setBusPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const [incidentType, setIncidentType] = useState<"PANNE" | "PERTURBATION">("PERTURBATION");
   const [incidentMessage, setIncidentMessage] = useState("");
   const [incidentStopId, setIncidentStopId] = useState("");
@@ -101,6 +104,14 @@ export default function ChauffeurPage() {
   useEffect(() => {
     fetchProfile();
   }, [fetchProfile]);
+
+  useEffect(() => {
+    // 1er chargement : on fige le bus a sa position du moment.
+    if (profile?.bus && !busPosition) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setBusPosition({ latitude: profile.bus.latitude, longitude: profile.bus.longitude });
+    }
+  }, [profile, busPosition]);
 
   useEffect(() => {
     async function loadStops() {
@@ -178,6 +189,9 @@ export default function ChauffeurPage() {
           }),
         });
 
+        if (res.ok) {
+          setBusPosition({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+        }
         setFeedback(res.ok ? "Position GPS partagee avec succes." : "Impossible de partager la position.");
         await fetchProfile();
         setSharingPosition(false);
@@ -313,7 +327,7 @@ export default function ChauffeurPage() {
                 <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                   <p className="text-xs text-slate-400">Position GPS</p>
                   <p className="mt-1 font-mono text-sm">
-                    {profile.bus.latitude.toFixed(5)}, {profile.bus.longitude.toFixed(5)}
+                    {(busPosition ?? profile.bus).latitude.toFixed(5)}, {(busPosition ?? profile.bus).longitude.toFixed(5)}
                   </p>
                 </div>
 
@@ -350,12 +364,13 @@ export default function ChauffeurPage() {
             <div className="h-96">
               {profile.bus ? (
                 <MapView
-                  latitude={profile.bus.latitude || 34.0245}
-                  longitude={profile.bus.longitude || -5.0033}
+                  latitude={(busPosition ?? profile.bus).latitude || 34.0245}
+                  longitude={(busPosition ?? profile.bus).longitude || -5.0033}
                   zoom={14}
                   routeStops={[]}
                   routeColor={lineColor}
                   onlyBusId={profile.bus.id}
+                  fixedBusPosition={busPosition ?? undefined}
                   onlyLigneId={profile.bus.ligne?.id}
                 />
               ) : (
